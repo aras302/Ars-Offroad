@@ -56,19 +56,25 @@
   .rank{display:grid;grid-template-columns:28px 1fr auto;gap:8px;margin:0 0 6px;padding:10px;border-radius:8px;background:#ffffff0d}
   .rank span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rank.me{background:#ffb02033;outline:2px solid #ffb020}
   #menu nav button{font-size:13px;padding-inline:2px}
+  #fps{position:fixed;top:calc(2px + env(safe-area-inset-top,0px));left:calc(4px + env(safe-area-inset-left,0px));z-index:7;padding:2px 6px;border-radius:4px;background:#000a;color:#7dff8a;font:700 11px monospace;pointer-events:none}
+  #menu nav{flex-wrap:wrap}
+  #drv{display:none;position:fixed;z-index:3;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);transform:translateX(-50%);gap:8px;white-space:nowrap}
+  #drv button{display:block;position:static;transform:none;padding:10px 12px;border:2px solid #ffffff66;border-radius:10px;background:#000a;color:#fff;font:800 13px system-ui,sans-serif}
+  #drv button[aria-pressed="true"]{background:#f2b705;border-color:#f2b705;color:#111}
 </style>
 </head>
 <body>
 <div id="hud"><div id="money">0 ₺</div><div id="pop">+25 ₺</div></div>
 <button class="btn" id="left" aria-label="Sola">◀</button><button class="btn" id="right" aria-label="Sağa">▶</button>
 <button class="btn" id="brake">FREN</button><button class="btn" id="gas">GAZ</button>
-<button id="home">☰ Menü</button><div id="task"></div><button id="tow">🚚 Çekici çağır (300 ₺)</button><canvas id="map" width="300" height="300"></canvas><div id="menu"></div>
+<button id="home">☰ Menü</button><div id="task"></div><div id="drv"><button id="x4" aria-pressed="false">4x4</button><button id="diff" aria-pressed="false">Dif. kilidi</button><button id="tow">🚚 Çekici (300 ₺)</button></div><canvas id="map" width="300" height="300"></canvas><div id="menu"></div>
 <div id="auth"><form id="authForm"><h1>Offroad</h1>
 <input id="aName" placeholder="Kullanıcı adı" autocomplete="nickname" hidden>
 <input id="aMail" type="email" placeholder="E-posta" autocomplete="email" required>
 <input id="aPass" type="password" placeholder="Şifre (en az 6 karakter)" autocomplete="current-password" minlength="6" required>
 <p id="aErr" role="alert"></p><button type="submit" id="aGo">Giriş yap</button>
 <button type="button" id="aSwap">Hesabın yok mu? Kayıt ol</button></form></div>
+<div id="fps">FPS</div>
 <div id="rotate">📱↻<br>Telefonu yan çevir</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -113,7 +119,7 @@ const lightX = new THREE.Vector3(0, 1, 0).cross(sunDir).normalize();
 const lightY = sunDir.clone().cross(lightX);
 function updateSun(center) {
   // texel ızgarasına oturt: hareket ederken gölge kenarı titremesin
-  const t = HALF * 2 / SHADOW;
+  const t = HALF * 2 / sun.shadow.mapSize.x;
   for (const axis of [lightX, lightY]) {
     const d = center.dot(axis);
     center.addScaledVector(axis, Math.round(d / t) * t - d);
@@ -175,25 +181,35 @@ function rutShape(x) {
 // Harita: yollar (x, z, yükseklik); w = yarı genişlik, dar olanlar zor yol
 const N = [[0,60,0],[0,-40,0],[0,-120,0],[-90,80,2],[-180,60,3],[90,110,8],[180,80,18],[80,-40,0],[150,-52,0],[-110,190,10],[0,180,4],[110,200,16],
   [-150,-40,0],[-100,-150,8],[-180,-230,20],[90,-160,4],[170,-230,6],[0,-250,16],[0,-165,0],[45,-200,0],
-  [-260,-20,6],[-250,150,14],[260,-20,4],[250,180,10],[0,270,8],[-260,-130,10],[260,-130,8],[-60,-270,14],[230,-280,10],[60,140,2]];
+  [-260,-20,6],[-250,150,14],[260,-20,4],[250,180,10],[0,270,8],[-260,-130,10],[260,-130,8],[-60,-270,14],[230,-280,10],[60,140,2],
+  [-380,-20,18],[-410,90,34],[-340,150,46],[-390,240,60],[-300,330,38],[-140,360,22],[0,390,30],[150,370,44],[300,330,58],[400,240,42],[370,130,24],[390,-30,16],[400,-180,34],[340,-300,50],[390,-390,40],[220,-390,26],[60,-370,34],[-110,-390,50],[-280,-370,36],[-400,-280,52],[-360,-170,28],[-310,250,74],[290,250,76]];
 const E = [[0,1,5.5],[1,2,4.5],[0,3,5.5],[3,4,5],[0,5,3],[5,6,2.6],[1,7,5],[7,8,5],[4,9,2.6],[9,10,4],[10,11,2.6],[11,6,2.6],[10,0,5],[1,12,4],[12,4,4],
   [2,13,5],[13,14,2.8],[2,15,5],[15,16,5],[14,17,2.4],[17,16,2.4],
   [2,18,6],[18,17,4],[18,19,5],
-  [12,20,3.5],[4,21,3],[8,22,4],[22,23,3.5],[6,23,3],[10,24,3],[13,25,3.5],[15,26,4],[26,28,3],[14,27,3],[0,29,3.5]];
-const HALF_MAP = 300, CELL = 2, SIDE = 301;
+  [12,20,3.5],[4,21,3],[8,22,4],[22,23,3.5],[6,23,3],[10,24,3],[13,25,3.5],[15,26,4],[26,28,3],[14,27,3],[0,29,3.5],
+  [20,30,3.2],[21,32,3.2],[24,36,3.2],[23,40,3.2],[22,41,3.2],[26,42,3.2],[27,46,3.2],[28,45,3.2],[25,50,3.2],[33,51,3.2],[38,52,3.2],[30,31,3.2],[31,32,3.2],[32,33,3.2],[33,34,3.2],[34,35,3.2],[35,36,3.2],[36,37,3.2],[37,38,3.2],[38,39,3.2],[39,40,3.2],[40,41,3.2],[42,43,3.2],[43,44,3.2],[44,45,3.2],[45,46,3.2],[46,47,3.2],[47,48,3.2],[48,49,3.2],[49,50,3.2]];
+const HALF_MAP = 450, CELL = 2, SIDE = 451;
 const hash2 = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); };
 function vnoise(x, z) {
   const i = Math.floor(x), j = Math.floor(z), u = (x - i) * (x - i) * (3 - 2 * (x - i)), v = (z - j) * (z - j) * (3 - 2 * (z - j));
   return (hash2(i, j) * (1 - u) + hash2(i + 1, j) * u) * (1 - v) + (hash2(i, j + 1) * (1 - u) + hash2(i + 1, j + 1) * u) * v;
 }
 const clamp01 = v => Math.max(0, Math.min(1, v));
+// yolların üstünden aştığı dağlar: [x, z, yükseklik, yarıçap]
+const PEAKS = [[-375,165,28,170],[-140,190,30,130],[140,200,32,135],[80,375,30,110],[330,250,55,190],[390,-100,40,150],
+  [-330,-250,52,185],[-110,-350,45,155],[260,-340,42,145],[-330,0,38,140],[170,40,28,120],[-120,30,24,110]];
+const massif = (x, z) => PEAKS.reduce((m, [px, pz, ph, r]) => {
+  const t = clamp01(1 - Math.hypot(x - px, z - pz) / r);
+  return Math.max(m, ph * t * t * (3 - 2 * t));
+}, 0);
 const inVillage = (x, z) => Math.abs(x) < 26 && z < -96 && z > -175;
 const gridH = new Float32Array(SIDE * SIDE), gridOff = new Float32Array(SIDE * SIDE);
 for (let j = 0, i = 0; j < SIDE; j++)
   for (let c = 0; c < SIDE; c++, i++) {
     const x = c * CELL - HALF_MAP, z = j * CELL - HALF_MAP;
     let off = 1e9, sum = 0, weight = 0;
-    for (const [a, b, w] of E) {
+    for (const [a, b, width] of E) {
+      const w = Math.max(1.8, width * 0.55); // dar offroad patikası
       const [ax, az, ah] = N[a], [bx, bz, bh] = N[b], vx = bx - ax, vz = bz - az;
       const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)));
       const d = Math.hypot(x - ax - vx * t, z - az - vz * t), k = Math.exp(-d / 5);
@@ -203,11 +219,15 @@ for (let j = 0, i = 0; j < SIDE; j++)
     const plant = Math.hypot(x - 58, z + 210); off = Math.min(off, plant - 17); // santral düzlüğü
     const o = Math.max(0, off - 0.5 + (vnoise(x / 8, z / 8) - 0.5) * 2.5);
     const ridge = 1 - Math.abs(vnoise(x / 28 + 7, z / 28) * 2 - 1); // sivri, düzensiz sırtlar
-    let h = (weight > 1e-12 ? sum / weight : 8) + Math.min(o * (0.6 + vnoise(x / 40, z / 40) * 0.8), 22) + Math.min(o * 0.5, 1) * ((ridge * ridge - 0.3) * Math.min(o, 16) + (vnoise(x / 7, z / 7) - 0.5) * Math.min(o * 0.6, 5));
+    const M = massif(x, z), onPeak = clamp01(M / 15);
+    let h = (weight > 1e-12 ? sum / weight : 8) + Math.min(o * (0.6 + vnoise(x / 40, z / 40) * 0.8), 22) * (1 - 0.9 * onPeak) + Math.min(o * 0.5, 1) * ((ridge * ridge - 0.3) * Math.min(o, 16) + (vnoise(x / 7, z / 7) - 0.5) * Math.min(o * 0.6, 5));
     const rough = Math.max(0, Math.min(1, (1.5 - off) / 2)) * Math.min(1, Math.hypot(x, z - 57) / 12); // yol engebesi
-    h += rough * ((vnoise(x / 4.5, z / 4.5) - 0.5) * 0.85 + (vnoise(x / 11 + 3, z / 11) - 0.5) * 0.5);
+    h += rough * ((vnoise(x / 5, z / 5) - 0.5) * 0.35 + (vnoise(x / 13 + 3, z / 13) - 0.5) * 0.3);
     // inişli çıkışlı yollar (nehir ve başlangıç çevresi düz)
-    h += 5 * Math.sin(x * 0.065 + 1) * Math.sin(z * 0.07) * clamp01((Math.abs(z + 80) - 18) / 20) * clamp01((Math.hypot(x, z - 57) - 10) / 20);
+    const peak = clamp01((off - 14) / 40), crest = 1 - Math.abs(vnoise(x / 55 + 2, z / 55) * 2 - 1);
+    h += peak * peak * (18 + 40 * crest * crest) * (1 - onPeak);
+    h += M - Math.min(Math.max(0, off - 1) * 0.45, 14) * onPeak; // yol sırtta, iki yan aşağı iner
+    h += 3.5 * Math.sin(x * 0.065 + 1) * Math.sin(z * 0.07) * clamp01((Math.abs(z + 80) - 18) / 20) * clamp01((Math.hypot(x, z - 57) - 10) / 20);
     h *= 1 - clamp01((24 - Math.abs(x)) / 8) * clamp01((-94 - z) / 6) * clamp01((z + 178) / 12); // köy düzlüğü
     h *= 1 - clamp01((24 - plant) / 7);
     const river = Math.max(0, Math.min(1, (16 - Math.abs(z + 80)) / 5));
@@ -223,7 +243,7 @@ let bridge = false;
 const onBridge = (x, z) => bridge && z > -98 && z < -62 && Math.abs(x) < 4.5;
 const heightAt = (x, z) => onBridge(x, z) ? 0.05 : sample(gridH, x, z);
 
-const COLS = 300, ROWS = 300;
+const COLS = SIDE - 1, ROWS = SIDE - 1;
 const groundGeo = new THREE.PlaneGeometry(COLS, ROWS, COLS, ROWS);
 const gPos = groundGeo.attributes.position;
 const gLat = new THREE.BufferAttribute(new Float32Array(gPos.count), 1); // yol merkezine uzaklık
@@ -288,6 +308,7 @@ float fbm(vec3 p){ return 0.5*noise(p) + 0.25*noise(p*2.1) + 0.15*noise(p*4.3) +
   vec3 grass = mix(vec3(0.22,0.36,0.12), vec3(0.52,0.60,0.24), big) * (0.75 + 0.5*fine);
   float strata = noise(vec3(vPos.x*0.2, vPos.y*1.6 + big*3.0, vPos.z*0.2));
   vec3 rock = mix(vec3(0.27,0.25,0.23), vec3(0.62,0.58,0.52), strata) * (0.65 + 0.7*fine);
+  rock *= 0.6 + 0.4 * smoothstep(0.015, 0.09, abs(noise(vPos * 0.6 + big * 2.0) - 0.5));
   float flatness = normalize(vNor).y + (big - 0.5) * 0.35;
   vec3 col = mix(rock, grass, smoothstep(0.64, 0.76, flatness));
 
@@ -301,10 +322,11 @@ float fbm(vec3 p){ return 0.5*noise(p) + 0.25*noise(p*2.1) + 0.15*noise(p*4.3) +
   float puddle = road * smoothstep(0.575, 0.605, wetN + (0.55 - mudTex.b) * 0.2);
   mud *= 1.0 - 0.35 * wet; // ıslak çamur koyulaşır
   mud = mix(mud, vec3(0.13,0.09,0.06), puddle);
+  col = mix(col, vec3(0.92,0.95,1.0), smoothstep(62.0, 80.0, vPos.y + big*8.0) * smoothstep(0.45, 0.7, vNor.y));
   diffuseColor.rgb = pow(mix(col, mud, road), vec3(2.2));
 `).replace('#include <roughnessmap_fragment>', `
-  float roughnessFactor = mix(0.92, mix(0.7, 0.3, wet), road);
-  roughnessFactor = mix(roughnessFactor, 0.03, puddle);
+  float roughnessFactor = mix(0.95, mix(0.96, 0.82, wet), road);
+  roughnessFactor = mix(roughnessFactor, 0.35, puddle);
 `).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
   material.specularColor = mix(material.specularColor, vec3(0.3), puddle); // su gökyüzünü yansıtır
 `).replace('#include <normal_fragment_maps>', `
@@ -321,8 +343,53 @@ for (let i = 0; i < SIDE * SIDE; i++) {
   gLat.setX(i, gridOff[i] + 3.7);
 }
 groundGeo.computeVertexNormals();
-const water = mesh(new THREE.PlaneGeometry(600, 32), new THREE.MeshStandardMaterial({ color: lin(0x1f6f8b), roughness: 0.12, metalness: 0.3, transparent: true, opacity: 0.82 }), 0, -1.2, -80);
+const waterU = { time: { value: 0 }, sunDir: { value: sunDir } };
+const water = mesh(new THREE.PlaneGeometry(900, 32, 450, 20), new THREE.ShaderMaterial({ uniforms: waterU, transparent: true,
+  vertexShader: `uniform float time; varying vec3 wp; varying float bank;
+void main(){
+  bank = abs(position.y);
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  w.y += 0.09*sin(w.x*0.55 - time*2.6 + w.z*0.3) + 0.05*sin(w.x*1.3 - time*4.1 - w.z*0.9);
+  wp = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+}`,
+  fragmentShader: `uniform float time; uniform vec3 sunDir; varying vec3 wp; varying float bank;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+float flow(vec2 p){ return n(p*vec2(0.35,0.6) - vec2(time*1.1, 0.0))*0.6 + n(p*1.4 - vec2(time*2.6, time*0.3))*0.3 + n(p*3.3 - vec2(time*4.0, -time*0.5))*0.1; }
+void main(){
+  vec2 p = wp.xz; float c = flow(p);
+  vec3 N = normalize(vec3((c - flow(p + vec2(0.25,0.0)))*1.8, 1.0, (c - flow(p + vec2(0.0,0.25)))*1.8));
+  vec3 V = normalize(cameraPosition - wp);
+  float fr = 0.04 + 0.96*pow(1.0 - max(dot(N, V), 0.0), 4.0);
+  vec3 col = mix(vec3(0.008,0.075,0.085), vec3(0.28,0.46,0.68), fr);
+  col += vec3(1.0,0.72,0.4) * pow(max(dot(reflect(-V, N), sunDir), 0.0), 120.0) * 2.5;
+  float foam = smoothstep(8.5, 12.0, bank + (c - 0.5)*6.0);
+  foam = max(foam, smoothstep(0.68, 0.8, n(p*vec2(0.5,2.2) - vec2(time*2.0, 0.0))*0.5 + c*0.5) * 0.5);
+  col = mix(col, vec3(0.75,0.82,0.85), foam);
+  gl_FragColor = vec4(col, mix(0.82, 0.97, max(fr, foam)));
+}` }), 0, -1.2, -80);
 water.rotation.x = -Math.PI / 2;
+
+// Haritayı çevreleyen büyük dağlar
+{
+  const R = 360, T = 36, geo = new THREE.PlaneGeometry(1, 1, R, T), pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3), c = new THREE.Color();
+  for (let i = 0, j = 0; j <= T; j++)
+    for (let k = 0; k <= R; k++, i++) {
+      const a = k / R * Math.PI * 2, t = j / T, r = 700 + t * 500, x = Math.sin(a) * r, z = Math.cos(a) * r;
+      const rg = f => 1 - Math.abs(vnoise(x / f, z / f) * 2 - 1);
+      const ridge = 0.65 * rg(120) + 0.25 * rg(48) + 0.1 * rg(19);
+      const y = -90 + Math.pow(Math.sin(t * Math.PI), 0.8) * (110 + 230 * ridge * ridge * ridge + 30 * vnoise(x / 30, z / 30));
+      pos.setXYZ(i, x, y, z);
+      c.set(0x3f5a3c).lerp(new THREE.Color(0x77716c), clamp((y - 50) / 60, 0, 1))
+        .lerp(new THREE.Color(0xf2f5f8), clamp((y - 135 + 40 * vnoise(x / 18, z / 18)) / 30, 0, 1))
+        .multiplyScalar(0.78 + 0.4 * vnoise(x / 14, y / 7)).lerp(new THREE.Color(0x9fc9e8), 0.2).convertSRGBToLinear().toArray(col, i * 3);
+    }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, fog: false, flatShading: true, side: THREE.DoubleSide }), 0, 0, 0);
+}
 
 // Uludağ (40.07 K, 29.22 D): AWS Terrain Tiles (terrarium), z11, 3x3 karo
 const mountains = new THREE.Group();
@@ -462,6 +529,7 @@ const persist = () => { if (user && !cloudTimer) cloudTimer = setTimeout(cloudPu
 const cfg = id => save.cfg[id] || (save.cfg[id] = { has: [], on: [], paint: null, rim: null });
 const stat = { max: 14, acc: 8 }, models = {}, parts = new THREE.Group();
 let shownCar = save.sel, lift = 0;
+const SUS = { k: 70, d: 7, h: 0 }; // sertlik, sönüm, yükseklik
 car.add(parts);
 
 function loadCar(id) {
@@ -497,8 +565,9 @@ const tail = new THREE.MeshBasicMaterial({ color: 0xc4160c }), plate = mat(0xf2f
 function applyCfg(id) {
   const c = cfg(id), m = models[id], on = k => c.on.includes(k), d = CARS.find(x => x[0] === id);
   stat.max = d[3] + (on('engine') ? 2 : 0);
-  stat.acc = d[4] + (on('engine') ? 1.5 : 0);
-  lift = (on('susp') ? 0.22 : 0) + (on('tires') ? 0.1 : 0);
+  stat.acc = d[4] + (on('engine') ? 1.5 : 0) + d[4] * 0.05 * level();
+  Object.assign(SUS, { k: 70, d: 7, h: 0 }, c.sus);
+  lift = (on('susp') ? 0.22 : 0) + (on('tires') ? 0.1 : 0) + SUS.h;
   m.model.traverse(o => {
     const t = o.material;
     if (!t) return;
@@ -569,13 +638,59 @@ const state = { y: 0, pitch: 0, roll: 0 }, vel = { y: 0, pitch: 0, roll: 0 };
 let prev = null;
 function spring(key, target, dt) {
   const targetVel = (target - prev[key]) / dt;
-  vel[key] += (70 * (target - state[key]) + 7 * (targetVel - vel[key])) * dt;
+  vel[key] += (SUS.k * (target - state[key]) + SUS.d * (targetVel - vel[key])) * dt;
   state[key] += vel[key] * dt;
 }
 const onCar = (x, z) => ({ // araca göre nokta -> dünya
   x: car.position.x + x * Math.cos(heading) + z * Math.sin(heading),
   z: car.position.z - x * Math.sin(heading) + z * Math.cos(heading)
 });
+// Takla: kutu gibi yuvarlanır; yokuş aşağı devam eder, hızı bitince durur
+let flip = null, lean = 0, calm = 0, groundRoll = 0, oldSpeed = 0;
+const BOX_W = 1.15, BOX_H = 0.95, FACE = Math.PI / 2;
+const halfHeight = a => BOX_W * Math.abs(Math.sin(a)) + BOX_H * Math.abs(Math.cos(a));
+function rollover(dt) {
+  if (!flip) {
+    calm = Math.max(0, calm - dt);
+    const tilt = groundRoll - steer * Math.abs(speed) * 0.035;
+    const limit = 0.6 + (SUS.k - 70) / 700 - SUS.h * 0.4; // sert ve alçak araç zor devrilir
+    lean = !calm && !stuck && Math.abs(speed) > 3 && Math.abs(tilt) > limit ? lean + dt : 0;
+    if (lean < 0.3) return false;
+    flip = { a: 0, w: Math.sign(tilt) * (2 + Math.abs(speed) * 0.2), vx: -Math.sin(heading) * speed, vz: -Math.cos(heading) * speed, t: 0, rest: 0 };
+    lean = 0;
+    flash('Takla!', '#ff5a4a');
+  }
+  speed = steer = 0;
+  const p = car.position, rx = Math.cos(heading), rz = -Math.sin(heading); // aracın sağ yönü
+  if (flip.rest) { // durdu: yan ya da tavan üstündeyse 3 sn sonra kurtulur
+    flip.rest += dt;
+    const up = Math.round(flip.a / (4 * FACE)) * 4 * FACE;
+    if (flip.rest > 3) flip.a += clamp(up - flip.a, -3 * dt, 3 * dt);
+    if (Math.abs(up - flip.a) < 0.02) { flip = null; calm = 2; flash('Araç düzeldi', '#7dff8a'); }
+    return true;
+  }
+  flip.t += dt;
+  const side = Math.atan((heightAt(p.x + rx * 2, p.z + rz * 2) - heightAt(p.x - rx * 2, p.z - rz * 2)) / 4);
+  const gx = (heightAt(p.x + 2, p.z) - heightAt(p.x - 2, p.z)) / 4, gz = (heightAt(p.x, p.z + 2) - heightAt(p.x, p.z - 2)) / 4;
+  for (let n = 0; n < 4; n++) {
+    const h = dt / 4, r = halfHeight(flip.a), slopeR = (halfHeight(flip.a + 0.01) - halfHeight(flip.a - 0.01)) / 0.02;
+    const before = Math.floor(flip.a / FACE);
+    flip.w += 9.8 * (Math.sin(side) * r - slopeR) / ((BOX_W * BOX_W + BOX_H * BOX_H) / 3 + r * r) * h;
+    flip.a += flip.w * h;
+    if (Math.floor(flip.a / FACE) !== before) flip.w *= 0.55; // yere çarpınca enerji kaybı
+  }
+  const drag = Math.exp(-1.3 * dt), roll = flip.w * halfHeight(flip.a) * 0.8;
+  flip.vx = (flip.vx - gx * 9.8 * dt) * drag;
+  flip.vz = (flip.vz - gz * 9.8 * dt) * drag;
+  p.x = clamp(p.x + (flip.vx - rx * roll) * dt, 8 - HALF_MAP, HALF_MAP - 8);
+  p.z = clamp(p.z + (flip.vz - rz * roll) * dt, 8 - HALF_MAP, HALF_MAP - 8);
+  if (Math.abs(p.z + 80) < 18 && heightAt(p.x, p.z) < -2.4) { reset(start); flash('Suya yuvarlandın! Başa döndün', '#5ad0ff'); return true; }
+  const face = Math.round(flip.a / FACE) * FACE;
+  if ((Math.abs(flip.w) < 0.6 && Math.abs(flip.a - face) < 0.1 && Math.abs(side) < 0.4) || flip.t > 20) {
+    flip.a = face; flip.w = 0; flip.rest = 0.001;
+  }
+  return true;
+}
 function settleCar(dt) {
   if (wheels.length < 4) return;
   const h = wheels.map(w => { const p = onCar(w.x, w.z); return heightAt(p.x, p.z); });
@@ -586,6 +701,13 @@ function settleCar(dt) {
     pitch: Math.atan((h[0] + h[1] - h[2] - h[3]) / 2 / base),
     roll: Math.atan((h[1] + h[3] - h[0] - h[2]) / 2 / track)
   };
+  groundRoll = target.roll;
+  if (dt > 0) { // gövde: virajda yana yatar, gazda arkaya, frende öne çöker
+    const acc = clamp((speed - oldSpeed) / dt, -15, 15);
+    oldSpeed = speed;
+    target.roll -= steer * speed * 0.35 / SUS.k;
+    target.pitch += acc * 0.4 / SUS.k;
+  }
   if (!prev) {
     Object.assign(state, target);
     Object.assign(vel, { y: 0, pitch: 0, roll: 0 });
@@ -596,6 +718,10 @@ function settleCar(dt) {
   car.position.y = state.y + lift;
   car.rotation.x = state.pitch;
   car.rotation.z = state.roll;
+  if (flip) { // gövde yere gömülmesin
+    car.rotation.z += flip.a;
+    car.position.y += halfHeight(flip.a) - BOX_H * Math.cos(flip.a);
+  }
   wheels.forEach((w, i) => {
     const plane = state.y - w.z * Math.tan(state.pitch) + w.x * Math.tan(state.roll);
     w.node.position.y = w.baseY + clamp((h[i] - plane) / SCALE_CAR, -TRAVEL, TRAVEL) - (lift ? (lift - 0.1 * cfg(shownCar).on.includes('tires')) / SCALE_CAR : 0);
@@ -617,6 +743,24 @@ tuftGeo.setAttribute('normal', new THREE.Float32BufferAttribute(blades.map((_, i
 const rand = (a, b) => a + Math.random() * (b - a);
 const dummy = new THREE.Object3D();
 const scatters = [];
+const solids = new Map(), cellKey = (x, z) => Math.floor(x / 8) + ':' + Math.floor(z / 8);
+let hitAt = 0;
+function collide() {
+  if (stuck || tow) return;
+  const fx = -Math.sin(heading), fz = -Math.cos(heading), p = car.position;
+  for (const d of [1.5, 0, -1.5])
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++)
+      for (const o of solids.get(cellKey(p.x + i * 8, p.z + j * 8)) || []) {
+        const x = p.x + fx * d - o.x, z = p.z + fz * d - o.z, dist = Math.hypot(x, z) || 0.01, over = o.r + 1 - dist;
+        if (over <= 0) continue;
+        p.x += x / dist * over; p.z += z / dist * over;
+        if (flip) { flip.vx = flip.vz = 0; flip.w *= 0.8; }
+        else if ((x * fx + z * fz) * speed < 0 || d * speed > 0) { // engele doğru gidiyorsa
+          if (Math.abs(speed) > 5 && performance.now() - hitAt > 800) { hitAt = performance.now(); flash('Çarptın!', '#ff5a4a'); }
+          speed = Math.abs(speed) > 5 ? -speed * 0.2 : 0;
+        }
+      }
+}
 function scatter(geo, material, count, place, cast = true) {
   const im = new THREE.InstancedMesh(geo, material, count);
   im.frustumCulled = false;
@@ -626,7 +770,7 @@ function scatter(geo, material, count, place, cast = true) {
   const items = Array.from({ length: count }, () => {
     const it = place();
     for (let n = 0; n < 60; n++) {
-      it.x = rand(-295, 295); it.z = rand(-295, 295);
+      it.x = rand(5 - HALF_MAP, HALF_MAP - 5); it.z = rand(5 - HALF_MAP, HALF_MAP - 5);
       const off = sample(gridOff, it.x, it.z);
       if (off > it.lo && off < it.hi && Math.abs(it.z + 80) > 17 && !inVillage(it.x, it.z)) break;
       if (n === 59) it.size = 0;
@@ -640,17 +784,38 @@ function scatter(geo, material, count, place, cast = true) {
     dummy.scale.set(it.size, it.size * it.squash, it.size);
     dummy.updateMatrix();
     im.setMatrixAt(i, dummy.matrix);
+    if (it.solid && it.size > 0) {
+      const k = cellKey(it.x, it.z);
+      if (!solids.has(k)) solids.set(k, []);
+      solids.get(k).push({ x: it.x, z: it.z, r: it.solid * it.size });
+    }
   });
 }
+function rockGeo3(detail) { // koddan üretilen pürüzlü kaya (dış dosya yok)
+  const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, col = [], c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const n = vnoise(x * 1.7 + y * 2.3, z * 1.7 - y), f = vnoise(x * 4.5 - z, y * 4.5 + z);
+    const k = 0.65 + 0.55 * n + 0.2 * f;
+    p.setXYZ(i, x * k, Math.round(y * k * 4) / 4 * 0.6 + y * k * 0.4, z * k); // katmanlı kırıklar
+    c.setScalar(0.65 + 0.5 * f);
+    if (y > 0.55 && n > 0.5) c.setRGB(0.6, 0.85, 0.4); // yosun
+    col.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+const rockSkin = color => new THREE.MeshStandardMaterial({ color: lin(color), vertexColors: true, roughness: 0.92, flatShading: true });
 const stoneMat = color => new THREE.MeshStandardMaterial({ color: lin(color), roughness: 0.8, flatShading: true });
-scatter(new THREE.DodecahedronGeometry(1), stoneMat(0x8a827a), 500, () => ({ lo: 2, hi: 14, size: rand(0.5, 1.6), squash: 0.7, lift: 0.25, tilt: 1 }));
-scatter(new THREE.IcosahedronGeometry(1, 0), stoneMat(0x9b9287), 1500, () => ({ lo: -0.3, hi: 1, size: rand(0.08, 0.24), squash: 0.65, lift: 0.3, tilt: 1 }));
-scatter(tuftGeo, new THREE.MeshStandardMaterial({ color: lin(0x8fa83c), roughness: 0.75, side: THREE.DoubleSide }), 5000, () => ({ lo: 0.5, hi: 9, size: rand(0.6, 1.3), squash: 1, lift: 0, tilt: 0.3 }), false);
+scatter(rockGeo3(2), rockSkin(0x8a827a), 1000, () => ({ solid: 0.85, lo: 2, hi: 14, size: rand(0.5, 1.6), squash: 0.7, lift: 0.25, tilt: 1 }));
+scatter(rockGeo3(1), rockSkin(0x9b9287), 3000, () => ({ lo: -0.3, hi: 1, size: rand(0.08, 0.24), squash: 0.65, lift: 0.3, tilt: 1 }));
+scatter(tuftGeo, new THREE.MeshStandardMaterial({ color: lin(0x8fa83c), roughness: 0.75, side: THREE.DoubleSide }), 10000, () => ({ lo: 0.5, hi: 9, size: rand(0.6, 1.3), squash: 1, lift: 0, tilt: 0.3 }), false);
 
 // dağınık çevre: devrik kütükler, çalılar, iri kayalar
-scatter(new THREE.CylinderGeometry(0.22, 0.3, 3, 8).rotateZ(Math.PI / 2), stoneMat(0x5a3d25), 260, () => ({ lo: 0.8, hi: 7, size: rand(0.6, 1.3), squash: 1, lift: 0.2, tilt: 0.6 }));
-scatter(new THREE.IcosahedronGeometry(1, 1), stoneMat(0x3f5a24), 900, () => ({ lo: 0.8, hi: 10, size: rand(0.3, 0.9), squash: rand(0.5, 0.9), lift: 0.3, tilt: 0.5 }));
-scatter(new THREE.DodecahedronGeometry(1), stoneMat(0x6f6a63), 350, () => ({ lo: 3, hi: 30, size: rand(1.2, 3.2), squash: rand(0.5, 1.5), lift: 0.2, tilt: 1.5 }));
+scatter(new THREE.CylinderGeometry(0.22, 0.3, 3, 8).rotateZ(Math.PI / 2), stoneMat(0x5a3d25), 500, () => ({ lo: 0.8, hi: 7, size: rand(0.6, 1.3), squash: 1, lift: 0.2, tilt: 0.6 }));
+scatter(new THREE.IcosahedronGeometry(1, 1), stoneMat(0x3f5a24), 1800, () => ({ lo: 0.8, hi: 10, size: rand(0.3, 0.9), squash: rand(0.5, 0.9), lift: 0.3, tilt: 0.5 }));
+scatter(rockGeo3(2), rockSkin(0x77706a), 700, () => ({ solid: 0.85, lo: 3, hi: 30, size: rand(1.2, 3.2), squash: rand(0.5, 1.5), lift: 0.2, tilt: 1.5 }));
 
 // 9) Rocketbox karakterleri (MIT): kemikleri döndürerek el sallama + zıplama
 const people = [], V = () => new THREE.Vector3();
@@ -779,7 +944,7 @@ function pine() {
 }
 scatter(pine(), [new THREE.MeshStandardMaterial({ map: bark, roughness: 1 }),
   new THREE.MeshStandardMaterial({ map: needles, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9, emissive: lin(0x0c1a0a) })], 2600, () => {
-  return { lo: 3, hi: 60, size: rand(0.7, 1.6), squash: rand(0.85, 1.3), lift: 0, tilt: 0 };
+  return { solid: 0.3, lo: 3, hi: 60, size: rand(0.7, 1.6), squash: rand(0.85, 1.3), lift: 0, tilt: 0 };
 });
 
 // 7, 8, 12) Son işlem: GTAO, atmosfer, ışık huzmesi, bloom, ACES
@@ -873,6 +1038,8 @@ function draw(material, src, out) {
   renderer.setRenderTarget(out);
   renderer.render(quad, quadCam);
 }
+let fancy = 'high';
+function wipe(rt, color) { renderer.setClearColor(color); renderer.setRenderTarget(rt); renderer.clear(); renderer.setClearColor(0x000000); }
 function renderFrame() {
   skyDome.position.copy(camera.position);
   camera.updateMatrixWorld();
@@ -882,10 +1049,13 @@ function renderFrame() {
   U.carY.value = car.position.y;
   renderer.setRenderTarget(sceneRT);
   renderer.render(scene, camera);
-  draw(gtao, null, aoRT);
+  if (fancy === 'high') draw(gtao, null, aoRT); else wipe(aoRT, 0xffffff);
   draw(atmos, sceneRT.texture, compRT);
-  U.stepDir.value.set(6 / W, 0); draw(blur, compRT.texture, bloomA);
-  U.stepDir.value.set(0, 6 / H); draw(blur, bloomA.texture, bloomB);
+  if (fancy === 'low') wipe(bloomB, 0x000000);
+  else {
+    U.stepDir.value.set(6 / W, 0); draw(blur, compRT.texture, bloomA);
+    U.stepDir.value.set(0, 6 / H); draw(blur, bloomA.texture, bloomB);
+  }
   U.tAO.value = bloomB.texture; draw(grade, compRT.texture, null);
   U.tAO.value = aoRT.texture;
 }
@@ -901,7 +1071,26 @@ const coins = Array.from({ length: 8 }, (_, i) => {
   c.castShadow = true;
   return c;
 });
+// Dağ eteklerinde toplanan kristaller: 400 ₺, 90 saniyede yeniden çıkar
+const gemGeo = new THREE.OctahedronGeometry(0.7), gemMat = new THREE.MeshStandardMaterial({ color: lin(0x35e0ff), emissive: lin(0x0a6a90), roughness: 0.2, metalness: 0.4 });
+const gems = [];
+for (let i = 1; i < 4000 && gems.length < 60; i++) {
+  const x = hash2(i, 3) * 800 - 400, z = hash2(i, 9) * 800 - 400, off = sample(gridOff, x, z), y = heightAt(x, z);
+  const steep = Math.hypot(heightAt(x + 2, z) - y, heightAt(x, z + 2) - y) / 2;
+  if (off < 4 || off > 10 || steep > 0.4 || Math.abs(z + 80) < 24 || inVillage(x, z) || gems.some(g => Math.hypot(g.position.x - x, g.position.z - z) < 35)) continue;
+  gems.push(mesh(gemGeo, gemMat, x, y + 1.2, z));
+}
+function updateGems(t) {
+  for (const g of gems) {
+    g.rotation.y = t * 2;
+    g.visible = !(g.userData.until > t);
+    if (g.visible && !inMenu && Math.hypot(car.position.x - g.position.x, car.position.z - g.position.z) < 3.2) {
+      g.userData.until = t + 90; save.money += 400; flash('Kristal! +400 ₺', '#5ae6ff'); persist();
+    }
+  }
+}
 function updateMoney(dt, t) {
+  updateGems(t);
   travelled += Math.abs(speed) * dt;
   coins.forEach((c, i) => {
     const [a, b] = E[[0, 2, 4, 6, 9, 15, 17, 19][i]], x = (N[a][0] + N[b][0]) / 2, z = (N[a][1] + N[b][1]) / 2;
@@ -950,7 +1139,7 @@ function towTrailer(dt) {
   trailer.visible = q.cargo.length > 0;
   const jerk = Math.abs(speed - lastSpeed) / Math.max(dt, 0.001); lastSpeed = speed;
   dropWait -= dt;
-  const rough = Math.abs(steer * speed) > 11.5 || (Math.abs(heading - trailerHeading) > 1.2 && Math.abs(speed) > 4) || Math.abs(state.roll) > 0.5;
+  const rough = !!flip || Math.abs(steer * speed) > 11.5 || (Math.abs(heading - trailerHeading) > 1.2 && Math.abs(speed) > 4) || Math.abs(state.roll) > 0.5;
   wildTime = rough ? wildTime + dt : 0;
   const wild = wildTime > 0.8 || (jerk > 60 && jerk < 2000); // uzun süren sert hareket ya da çarpma
   if (!inMenu && wild && dropWait <= 0 && q.cargo.length) {
@@ -995,7 +1184,7 @@ beacon(0xffa040).position.set(WOOD.x, 23, WOOD.z); beacon(0xdddddd).position.set
 const goalBeam = beacon(0x40ff70);
 for (const [p, k] of [[WOOD, 'w'], [STONE, 't']]) for (let i = 0; i < 18; i++) item(k, p.x - 5 + (i % 6) * 0.45, heightAt(p.x - 5, p.z) + 0.2 + Math.floor(i / 6) * 0.33, p.z);
 const mapCv = document.getElementById('map'), mg = mapCv.getContext('2d');
-const mx = v => (v + 300) * mapCv.width / 600;
+const mx = v => (v + HALF_MAP) * mapCv.width / (2 * HALF_MAP);
 function drawMap(site) {
   mg.clearRect(0, 0, mapCv.width, mapCv.height);
   mg.fillStyle = '#1f6f8b'; mg.fillRect(0, mx(-94), mapCv.width, mx(-66) - mx(-94));
@@ -1024,7 +1213,20 @@ part(0.2, 1.6, 0.2, iron, 0, 2, 1.6, truck); part(0.08, 0.08, 4.5, iron, 0, 1.2,
 for (const x of [-1.05, 1.05]) for (const z of [-1.5, 1.4]) mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 16).rotateZ(Math.PI / 2), dark, x, 0.5, z, truck);
 let sink = 0, stuck = false, tow = null, entry = null;
 const towBtn = document.getElementById('tow');
+let x4 = false, diff = false;
+function setDrive(four, lock) {
+  x4 = four; diff = lock;
+  document.getElementById('x4').setAttribute('aria-pressed', x4);
+  document.getElementById('diff').setAttribute('aria-pressed', diff);
+}
+document.getElementById('x4').addEventListener('click', () => { setDrive(!x4, false); flash(x4 ? '4x4 açık' : '2x4 (arkadan itiş)', '#fff'); });
+document.getElementById('diff').addEventListener('click', () => { setDrive(true, !diff); flash(diff ? 'Diferansiyel kilitli' : 'Kilit açık', '#fff'); });
+addEventListener('keydown', e => { if (e.repeat) return; if (e.key === '4') document.getElementById('x4').click(); if (e.key === 'k') document.getElementById('diff').click(); });
 towBtn.addEventListener('click', () => {
+  if (!stuck && !tow) { // saplanmadan çağrılırsa son sağlam yol noktasına çeker
+    reset(safe); sink = 0; save.money = Math.max(0, save.money - 300); persist();
+    flash('Çekici yola çekti: -300 ₺', '#f2b705'); return;
+  }
   if (!stuck || tow) return;
   save.money = Math.max(0, save.money - 300); persist();
   const from = car.position.clone(), dx = entry.x - from.x, dz = entry.z - from.z, d = Math.hypot(dx, dz) || 1;
@@ -1037,7 +1239,7 @@ function swamp(dt) {
   if (!inMenu && !stuck) {
     if (inside) speed -= Math.sign(speed) * Math.min(Math.abs(speed), 3 * dt);
     const rate = Math.max(0, 12 - Math.abs(speed)) / 12 + 0.25;
-    sink = inside ? sink + dt * rate * (cfg(shownCar).on.includes('tires') ? 0.6 : 1) : Math.max(0, sink - dt);
+    sink = inside ? sink + dt * rate * (diff ? 0.35 : x4 ? 0.7 : 1) * (cfg(shownCar).on.includes('tires') ? 0.6 : 1) : Math.max(0, sink - dt);
     if (sink > 1.8 && entry) { stuck = true; speed = 0; flash('Bataklığa saplandın!', '#ff5a4a'); }
   }
   if (tow && !inMenu) {
@@ -1052,7 +1254,7 @@ function swamp(dt) {
     if (tow.t === 1) { tow = null; stuck = false; sink = 0; prev = null; truck.visible = false; }
   }
   car.position.y -= Math.min(sink / 1.8, 1) * 0.35;
-  towBtn.style.display = stuck && !tow && !inMenu ? 'block' : 'none';
+  document.getElementById('drv').style.display = !inMenu ? 'flex' : 'none';
 }
 function mission(dt) {
   swamp(dt);
@@ -1093,20 +1295,34 @@ function mission(dt) {
 // Menü
 let inMenu = true, tab = 'home';
 const menu = document.getElementById('menu');
+const MILES = [[600, 200, '10 dakika'], [3600, 1000, '1 saat'], [7200, 2000, '2 saat'], [18000, 5000, '5 saat']];
+const level = () => MILES.filter(m => (save.play || 0) >= m[0]).length;
+function power(dt) {
+  const before = level();
+  if (Math.abs(speed) > 1) save.play = (save.play || 0) + dt;
+  const done = save.q4 ? save.q4.step : 0;
+  const total = Math.floor((save.play || 0) / 60) * 10 + done * 100 + MILES.slice(0, level()).reduce((a, m) => a + m[1], 0);
+  save.power = Math.max(save.power || 0, total);
+  if (level() > before) { flash(`${MILES[before][2]} güç ödülü! +${MILES[before][1]} güç`, '#ffe28a'); applyCfg(shownCar); persist(); }
+}
 function ui() {
   if (!user) return;
   const c = cfg(shownCar), owned = save.own.includes(shownCar);
   const btn = (act, text, sel) => `<button data-a="${act}"${sel ? ' class="sel"' : ''}>${text}</button>`;
-  let h = `<h2>${save.money.toLocaleString('tr-TR')} ₺</h2><nav>${btn('tab:home', 'Ana menü', tab === 'home')}${btn('tab:gallery', 'Galeri', tab === 'gallery')}${btn('tab:mods', 'Modifiye', tab === 'mods')}${btn('tab:rank', 'Sıralama', tab === 'rank')}</nav>`;
+  let h = `<h2>${save.money.toLocaleString('tr-TR')} ₺</h2><nav>${btn('tab:home', 'Ana menü', tab === 'home')}${btn('tab:gallery', 'Galeri', tab === 'gallery')}${btn('tab:mods', 'Modifiye', tab === 'mods')}${btn('tab:rank', 'Sıralama', tab === 'rank')}${btn('tab:opt', 'Ayarlar', tab === 'opt')}</nav>`;
+  if (tab === 'home') h += `<p>⚡ Güç: ${save.power || 0}<small>${MILES[level()] ? MILES[level()][2] + ' sürüşte +' + MILES[level()][1] + ' güç (' + Math.floor((save.play || 0) / 60) + ' dk sürdün)' : 'Bütün güç ödülleri alındı'}</small></p>`;
   if (tab === 'home') h += `<p>${CARS.find(x => x[0] === save.sel)[1]}</p>` + btn('play', '▶ Sür', true) + btn('out', 'Çıkış yap (' + esc(user.name) + ')');
   if (tab === 'gallery') h += CARS.map(([id, name, price, max, acc]) =>
     btn('see:' + id, `${name}<span class="bar">Hız<i><b style="width:${max / 22 * 100}%"></b></i></span><span class="bar">İvme<i><b style="width:${acc / 12 * 100}%"></b></i></span><small>${Math.round(max * 6)} km/s, ${id === save.sel ? 'Kullanılıyor' : save.own.includes(id) ? 'Senin' : price.toLocaleString('tr-TR') + ' ₺'}</small>`, id === shownCar)).join('') +
     (shownCar === save.sel ? '' : btn('buy', owned ? 'Bu arabayı kullan' : 'Satın al', true));
+  if (tab === 'mods') h += '<p>Süspansiyon ayarı</p>' + [['k', 'Sertlik', 30, 140, 5], ['d', 'Sönümleme', 2, 16, 1], ['h', 'Yükseklik', -0.1, 0.25, 0.05]].map(([k, name, min, max, step]) =>
+    `<label>${name}<input type="range" data-s="${k}" min="${min}" max="${max}" step="${step}" value="${SUS[k]}" style="width:100%"></label>`).join('');
   if (tab === 'mods') h += Object.entries(MODS).map(([k, [name, price]]) =>
     btn('mod:' + k, `${name}<small>${c.on.includes(k) ? 'Takılı (çıkar)' : c.has.includes(k) ? 'Tak' : price + ' ₺'}</small>`, c.on.includes(k))).join('') +
     [['paint', 'Boya rengi'], ['rim', 'Jant rengi']].map(([k, name]) => `<p>${name} (150 ₺)</p><nav>` +
       PAINT.map(v => `<button data-a="${k}:${v || ''}" style="background:${v || '#666'};height:34px">${v ? '' : '↺'}</button>`).join('') + '</nav>').join('');
   if (tab === 'rank') h += rankHTML();
+  if (tab === 'opt') h += optHTML();
   if (user) menu.innerHTML = h;
 }
 function pay(n) {
@@ -1122,10 +1338,19 @@ function show(on) {
   if (shownCar !== save.sel) loadCar(save.sel);
   tab = 'home'; ui();
 }
+menu.addEventListener('input', e => {
+  const k = e.target.dataset.s;
+  if (!k) return;
+  const c = cfg(shownCar);
+  c.sus = { k: SUS.k, d: SUS.d, h: SUS.h, [k]: Number(e.target.value) };
+  if (models[shownCar]) applyCfg(shownCar);
+  persist();
+});
 menu.addEventListener('click', e => {
   const el = e.target.closest('button');
   if (!el) return;
   const [a, v] = el.dataset.a.split(':'), c = cfg(shownCar), top = menu.scrollTop;
+  if (a === 'gfx' || a === 'cap') { opt[a] = v; applyGfx(); return ui(); }
   if (a === 'play') return show(false);
   if (a === 'out') return logout();
   if (a === 'tab') { tab = v; if (shownCar !== save.sel) loadCar(save.sel); }
@@ -1185,14 +1410,14 @@ async function logout() {
 async function loadRanks() {
   ranks = null; ui();
   if (cloudTimer) await cloudPush();
-  const { data, error } = await sb.rpc('leaderboard');
+  const { data, error } = await sb.rpc('leaderboard_power');
   ranks = error ? error.message : data;
   ui();
 }
 function rankHTML() {
   if (!ranks) return '<p>Sıralama yükleniyor…</p>';
   if (typeof ranks === 'string') return `<p>Sıralama alınamadı: ${esc(ranks)}</p>`;
-  return ranks.map((r, i) => `<p class="rank${r.is_me ? ' me' : ''}"><b>${i + 1}.</b><span>${esc(r.username)}</span><b>${Number(r.money).toLocaleString('tr-TR')} ₺</b></p>`).join('');
+  return ranks.map((r, i) => `<p class="rank${r.is_me ? ' me' : ''}"><b>${i + 1}.</b><span>${esc(r.username)}</span><b>⚡ ${Number(r.power).toLocaleString('tr-TR')}</b></p>`).join('');
 }
 $('aSwap').onclick = () => {
   signup = !signup;
@@ -1256,6 +1481,37 @@ function garage(dt) {
   return true;
 }
 
+// ---- Grafik ve FPS ayarları (her cihazda ayrı saklanır) ----
+const GFX = {
+  low:  { name: 'Düşük',  scale: 0.5, shadow: 0,    msaa: 0 },
+  mid:  { name: 'Orta',   scale: 0.7, shadow: 1024, msaa: 2 },
+  high: { name: 'Yüksek', scale: 1,   shadow: SHADOW, msaa: 4 }
+};
+const FPS = { 30: '30', 60: '60', 0: 'Sınırsız' };
+const phone = matchMedia('(pointer: coarse)').matches;
+const opt = Object.assign({ cap: phone ? '30' : '0' }, readOpt(), { gfx: 'low' }); // her açılışta düşük
+function readOpt() { try { return JSON.parse(localStorage.getItem('offroad-opt')) || {}; } catch (e) { return {}; } }
+function applyGfx() {
+  const g = GFX[opt.gfx] || GFX.high, w = Math.round(W * g.scale), h = Math.round(H * g.scale);
+  fancy = opt.gfx;
+  renderer.setSize(w, h, false);
+  sceneRT.samples = g.msaa; sceneRT.dispose(); sceneRT.setSize(w, h);
+  aoRT.setSize(w >> 1, h >> 1); compRT.setSize(w, h); bloomA.setSize(w >> 2, h >> 2); bloomB.setSize(w >> 2, h >> 2);
+  for (const [light, size] of [[sun, g.shadow], [spot, Math.min(g.shadow, 1024)]]) {
+    light.castShadow = size > 0;
+    if (size) light.shadow.mapSize.set(size, size);
+    if (light.shadow.map) { light.shadow.map.dispose(); light.shadow.map = null; }
+  }
+  try { localStorage.setItem('offroad-opt', JSON.stringify(opt)); } catch (e) {}
+}
+function optHTML() {
+  const row = (title, key, list) => `<p>${title}</p>` + list.map(([v, n]) => `<button data-a="${key}:${v}"${opt[key] === v ? ' class="sel"' : ''}>${n}</button>`).join(' ');
+  return row('Grafik kalitesi', 'gfx', Object.entries(GFX).map(([v, g]) => [v, g.name])) +
+    row('FPS sınırı', 'cap', ['30', '60', '0'].map(v => [v, FPS[v]]));
+}
+applyGfx();
+let nextAt = 0, frames = 0, since = performance.now();
+
 const clock = new THREE.Clock();
 const input = { left: false, right: false, gas: false, brake: false };
 for (const id in input) {
@@ -1281,6 +1537,7 @@ function flash(text, color) {
 }
 function drive(dt) {
   if (stuck) { speed = 0; return; }
+  if (rollover(dt)) return;
   // yokuş: yer çekimi aracı geriye çeker
   const dx = -Math.sin(heading) * 2.5, dz = -Math.cos(heading) * 2.5, p = car.position;
   const m = onBridge(p.x, p.z) ? 0 : (heightAt(p.x + dx, p.z + dz) - heightAt(p.x - dx, p.z - dz)) / 5;
@@ -1291,27 +1548,32 @@ function drive(dt) {
     else if (grade < -2) speed -= Math.sign(speed) * Math.min(Math.abs(speed), 22 * dt); // yokuşta fren tutar
     else speed = Math.max(-MAX_BACK, speed - 6 * dt);
   } else {
-    speed += (grade + (input.gas ? (speed < -0.5 ? 14 : stat.acc) : 0)) * dt;
+    const acc = stat.acc * (x4 ? 1 : 0.8);
+    const pull = input.gas && x4 ? Math.max(grade, -(diff ? 0.5 : 0.65) * acc) : grade;
+    speed += (pull + (input.gas ? (speed < -0.5 ? 10 : acc) : 0)) * dt;
     if (!input.gas) speed -= Math.sign(speed) * Math.min(Math.abs(speed), 2.5 * dt);
   }
-  speed = clamp(speed, -14, stat.max);
-  if (input.gas && grade < -stat.acc && speed <= 0.5 && before > speed && performance.now() - warned > 2500) {
+  const top = stat.max * 0.72 * (diff ? 0.55 : x4 ? 0.8 : 1);
+  if (speed > top) speed = Math.max(top, speed - 12 * dt);
+  speed = Math.max(speed, -14);
+  if (input.gas && !x4 && grade < -stat.acc * 0.8 && speed <= 0.5 && before > speed && performance.now() - warned > 2500) {
     warned = performance.now();
-    flash('Güç yetmiyor! Geri in, hız al', '#ffb020');
+    flash('Güç yetmiyor! 4x4 aç', '#ffb020');
   }
   steer += ((input.left ? 1 : 0) - (input.right ? 1 : 0) - steer) * Math.min(1, dt * 8);
-  heading += steer * 1.7 * dt * clamp(speed / 7, -1, 1);
+  heading += steer * (diff ? 1.1 : 1.7) * dt * clamp(speed / 7, -1, 1);
   car.position.x -= Math.sin(heading) * speed * dt;
   car.position.z -= Math.cos(heading) * speed * dt;
   car.rotation.y = heading;
   const x = car.position.x, z = car.position.z, off = sample(gridOff, x, z);
   if (Math.abs(z + 80) < 18 && heightAt(x, z) < -2.4) { reset(start); flash('Derin suya daldın! Başa döndün', '#5ad0ff'); }
-  else if (Math.abs(x) > 292 || Math.abs(z) > 292) { reset(safe); flash('Harita sınırı', '#fff'); }
+  else if (Math.abs(x) > HALF_MAP - 8 || Math.abs(z) > HALF_MAP - 8) { reset(safe); flash('Harita sınırı', '#fff'); }
   else if (off < -1 && Math.abs(z + 80) > 18) safe = { x, z, h: heading };
 }
-const start = { x: 0, z: 55, h: 0 };
+const start = { x: 0, z: 262, h: 0 };
 let safe = start, trailerHeading = 0;
 function reset(p) {
+  flip = null; lean = 0; calm = 2;
   car.position.set(p.x, heightAt(p.x, p.z), p.z);
   heading = trailerHeading = p.h;
   car.rotation.y = heading;
@@ -1322,12 +1584,21 @@ const camPos = new THREE.Vector3();
 
 function animate() {
   requestAnimationFrame(animate);
+  const now = performance.now(), cap = Number(opt.cap);
+  if (cap) {
+    if (now < nextAt - 1) return;
+    nextAt = Math.max(nextAt + 1000 / cap, now);
+  }
+  frames++;
+  if (now - since >= 500) { $('fps').textContent = Math.round(frames * 1000 / (now - since)) + ' FPS'; frames = 0; since = now; }
   const dt = Math.min(clock.getDelta(), 0.05);
   if (innerHeight > innerWidth) return; // dikey tutulurken oyun bekler
   if (inMenu) speed = 0; else drive(dt);
   if (garage(dt)) return;
+  waterU.time.value = now / 1000;
 
   settleCar(dt);
+  if (!inMenu) { collide(); power(dt); }
   mission(dt);
   const fx = -Math.sin(heading), fz = -Math.cos(heading);
   updateSun(new THREE.Vector3(car.position.x + fx * 18, car.position.y, car.position.z + fz * 18));
